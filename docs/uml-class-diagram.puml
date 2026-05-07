@@ -1,0 +1,178 @@
+@startuml
+title UML Class Diagram
+
+hide methods
+skinparam classAttributeIconSize 0
+
+class User {
+  +name: string
+  +email: string
+  +passwordHash: string
+  +role: UserRole
+  +balance: number
+  +company?: string
+  +isActive: boolean
+}
+
+class LandingSiteAd {
+  +projectName: string
+  +domain: string
+  +adLink?: string
+  +trackingToken?: string
+  +owner: string
+  +budget: number
+  +status: Draft | InProgress | Published
+}
+
+class SocialBannerAd {
+  +campaignName: string
+  +bannerMode: SocialBannerMode
+  +platform?: SocialBannerPlatform
+  +placementTargets?: SocialBannerPlacementOption[]
+  +adLink?: string
+  +trackingToken?: string
+  +assignedAccountProvider?: AdAccountProvider
+  +assignedAccountId?: string
+  +owner: string
+  +status: Draft | Review | Published
+}
+
+class OutdoorScreenAd {
+  +campaignName: string
+  +city: string
+  +screenCode: string
+  +billboardId?: ObjectId
+  +bannerUrl?: string
+  +owner: string
+  +status: Draft | Booked | Live
+}
+
+class Billboard {
+  +code: string
+  +title: string
+  +city: string
+  +address: string
+  +dayPrice: number
+  +ipAddress: string
+  +accessToken: string
+  +latitude: number
+  +longitude: number
+  +isActive: boolean
+}
+
+class PublicationBooking {
+  +outdoorScreenAdId: ObjectId
+  +billboardId: ObjectId
+  +clientUserId: ObjectId
+  +startDate: Date
+  +endDate: Date
+  +days: number
+  +dayPrice: number
+  +totalPrice: number
+  +status: scheduled | canceled
+}
+
+class AdRequest {
+  +adType: AdType
+  +ownerUserId: ObjectId
+  +ownerEmail: string
+  +description: string
+  +status: RequestStatus
+  +assigneeUserId?: ObjectId
+  +assigneeRole?: RequestAssigneeRole
+  +payload: AdRequestPayload
+  +createdAdId?: string
+}
+
+class AdRequestMessage {
+  +requestId: ObjectId
+  +authorUserId: ObjectId
+  +authorName: string
+  +authorRole: UserRole
+  +text: string
+}
+
+class BalanceTopUp {
+  +clientUserId: ObjectId
+  +clientEmail: string
+  +clientName: string
+  +amount: number
+  +cardBrand: string
+  +cardLast4: string
+  +cardHolderName: string
+}
+
+class GoogleAdsAccount {
+  +ownerUserId: ObjectId
+  +createdByUserId: ObjectId
+  +accountName: string
+  +customerId: string
+  +isTechnical: boolean
+}
+
+class FacebookAdsAccount {
+  +ownerUserId: ObjectId
+  +createdByUserId: ObjectId
+  +accountName: string
+  +adAccountId: string
+  +isTechnical: boolean
+}
+
+class Click {
+  +adId: string
+  +adType?: ClickAdType
+  +ownerEmail?: string
+  +trackingToken?: string
+  +targetUrl?: string
+  +ip: string
+  +isBot: boolean
+  +sessionUserId?: string
+}
+
+enum UserRole {
+  admin
+  client
+  manager
+  developer
+  designer
+}
+
+enum AdType {
+  landing-sites
+  outdoor-screens
+  social-banners
+}
+
+enum RequestStatus {
+  pending_review
+  design_in_progress
+  design_review
+  ad_development
+  review
+  ready
+}
+
+User "1" <-- "0..*" AdRequest : ownerUserId
+User "0..1" <-- "0..*" AdRequest : assigneeUserId
+AdRequest "1" <-- "0..*" AdRequestMessage : requestId
+User "1" <-- "0..*" AdRequestMessage : authorUserId
+
+Billboard "1" <-- "0..*" OutdoorScreenAd : billboardId (optional)
+OutdoorScreenAd "1" <-- "0..*" PublicationBooking : outdoorScreenAdId
+Billboard "1" <-- "0..*" PublicationBooking : billboardId
+User "1" <-- "0..*" PublicationBooking : clientUserId
+
+User "1" <-- "0..*" BalanceTopUp : clientUserId
+
+User "1" <-- "0..*" GoogleAdsAccount : ownerUserId
+User "1" <-- "0..*" GoogleAdsAccount : createdByUserId
+User "1" <-- "0..*" FacebookAdsAccount : ownerUserId
+User "1" <-- "0..*" FacebookAdsAccount : createdByUserId
+
+SocialBannerAd ..> GoogleAdsAccount : assignedAccountId/provider (logical link)
+SocialBannerAd ..> FacebookAdsAccount : assignedAccountId/provider (logical link)
+
+Click ..> LandingSiteAd : adId/trackingToken (logical link)
+Click ..> SocialBannerAd : adId/trackingToken (logical link)
+
+@enduml

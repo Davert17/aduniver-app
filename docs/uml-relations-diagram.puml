@@ -1,0 +1,77 @@
+@startuml
+title UML Module Relations
+
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+
+package "Presentation Layer" {
+  component "App Router Pages\nsrc/app/**/page.tsx" as Pages
+  component "UI Components\nsrc/components/**" as Components
+}
+
+package "API Layer" {
+  component "Route Handlers\nsrc/app/api/**/route.ts" as ApiRoutes
+  component "Track Redirect Route\nsrc/app/track/{token}/route.ts" as TrackRoute
+}
+
+package "Application / Domain Services" {
+  component "Auth Service\nlib/auth.ts" as Auth
+  component "Permissions Services\nlib/ads-permissions.ts\nlib/ad-requests.ts\nlib/billboards.ts\nlib/users-management.ts\nlib/clicks.ts" as Permissions
+  component "Ad Accounts Service\nlib/ad-accounts.ts\nlib/ad-accounts-server.ts" as AdAccountsService
+  component "Tracking Service\nlib/tracking.ts\nlib/click-tracking.ts" as TrackingService
+  component "Simulator Service\nlib/simulator.ts\nlib/simulator-state.ts" as SimulatorService
+  component "Owner Options Service\nlib/owner-options.ts" as OwnerService
+  component "AI Generation Service\nlib/gemini-ai.ts" as AIService
+  component "Zip Utility\nlib/zip.ts" as ZipUtility
+}
+
+package "Data Access Layer" {
+  component "Mongo Connector\nlib/db.ts" as Db
+  component "Mongoose Models\nsrc/models/*.ts" as Models
+}
+
+package "External Systems" {
+  component "MongoDB" as MongoDb
+  component "NextAuth" as NextAuth
+  component "Gemini API" as GeminiApi
+}
+
+Pages --> Components
+Pages --> Db
+Pages --> Models
+Pages --> Auth
+Pages --> Permissions
+Pages --> AdAccountsService
+Pages --> SimulatorService
+Pages --> OwnerService
+
+ApiRoutes --> Auth
+ApiRoutes --> Db
+ApiRoutes --> Models
+ApiRoutes --> Permissions
+ApiRoutes --> AdAccountsService
+ApiRoutes --> TrackingService
+ApiRoutes --> AIService
+ApiRoutes --> SimulatorService
+
+TrackRoute --> Db
+TrackRoute --> Models
+TrackRoute --> TrackingService
+
+Auth --> Db
+Auth --> Models
+Auth ..> NextAuth
+
+AdAccountsService --> Models
+OwnerService --> Db
+OwnerService --> Models
+TrackingService --> Db
+TrackingService --> Models
+SimulatorService --> Db
+SimulatorService --> Models
+AIService --> ZipUtility
+AIService ..> GeminiApi
+
+Db --> MongoDb
+
+@enduml
