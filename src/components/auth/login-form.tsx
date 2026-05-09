@@ -74,7 +74,7 @@ export default function LoginForm() {
             Увійти
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            AdUniver CRM
+            Ad CRM
           </Typography>
         </Box>
         {errorMessage ? <Alert severity="error">{errorMessage}</Alert> : null}
