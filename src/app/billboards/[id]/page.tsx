@@ -5,7 +5,6 @@ import Button from "@mui/material/Button";
 import Container from "@mui/material/Container";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
-import Link from "next/link";
 import BillboardPublicationsTable, { type BillboardPublicationRow } from "@/components/billboards/billboard-publications-table";
 import AppHeader from "@/components/layout/app-header";
 import BillboardMap from "@/components/maps/billboard-map";
@@ -75,11 +74,11 @@ export default async function BillboardDetailPage({ params }: Props) {
               <Typography color="text.secondary">{`Ціна за день: ${Number(billboard.dayPrice || 0)}`}</Typography>
             </Box>
             <Stack direction="row" spacing={1}>
-              <Button component={Link} href="/billboards" variant="outlined">
+              <Button href="/billboards" variant="outlined">
                 До списку
               </Button>
               {canManageBillboards(session.user.role) ? (
-                <Button component={Link} href={`/billboards/${billboard._id.toString()}/edit`} variant="contained">
+                <Button href={`/billboards/${billboard._id.toString()}/edit`} variant="contained">
                   Редагувати
                 </Button>
               ) : null}
