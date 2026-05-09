@@ -3,7 +3,7 @@ import AppProviders from "@/components/providers/app-providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "AdUniver CRM",
+  title: "Ad CRM",
   description: "Інформаційна управляюча система для рекламної агенції",
 };
 

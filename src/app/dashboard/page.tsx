@@ -1,57 +1,65 @@
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
 import Card from "@mui/material/Card";
 import CardContent from "@mui/material/CardContent";
+import Chip from "@mui/material/Chip";
 import Container from "@mui/material/Container";
 import Divider from "@mui/material/Divider";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
-import DashboardTable from "@/components/dashboard/dashboard-table";
 import AppHeader from "@/components/layout/app-header";
+import { type RequestStatus, REQUEST_AD_TYPE_LABELS, REQUEST_STATUS_LABELS } from "@/lib/ad-requests";
+import { type AdType } from "@/lib/ads-permissions";
 import { ROLE_LABELS, type UserRole } from "@/lib/constants/roles";
 import { authOptions } from "@/lib/auth";
+import { connectToDatabase } from "@/lib/db";
+import { AdRequest } from "@/models/AdRequest";
+import { User } from "@/models/User";
+import { PublicationBooking } from "@/models/PublicationBooking";
+import { Click } from "@/models/Click";
+import { LandingSiteAd } from "@/models/LandingSiteAd";
+import { OutdoorScreenAd } from "@/models/OutdoorScreenAd";
+import { SocialBannerAd } from "@/models/SocialBannerAd";
 
-type ModuleRow = {
-  id: number;
-  module: string;
-  description: string;
-  status: "Планується" | "В роботі" | "Готово";
-  ownerRole: UserRole;
+type StatCard = {
+  label: string;
+  value: string;
+  hint: string;
+  highlight?: boolean;
 };
 
-const moduleRows: ModuleRow[] = [
-  { id: 1, module: "CRM Замовлень", description: "Керування брифами і заявками клієнтів", status: "В роботі", ownerRole: "manager" },
-  { id: 2, module: "AI-Бриф", description: "Інтеграція ChatGPT для чернеток брифу", status: "Планується", ownerRole: "manager" },
-  { id: 3, module: "AI-Креатив", description: "Генерація чернеток макетів перед роботою дизайнера", status: "Планується", ownerRole: "designer" },
-  { id: 4, module: "Web Ads", description: "Підготовка та публікація інтернет-реклами", status: "В роботі", ownerRole: "developer" },
-  { id: 5, module: "Smart Billboards", description: "Підключені екрани з публікацією через адмін-панель", status: "Планується", ownerRole: "admin" },
-];
-
-const visibilityByRole: Record<UserRole, UserRole[]> = {
-  admin: ["admin", "client", "manager", "developer", "designer"],
-  client: ["client"],
-  manager: ["manager", "client"],
-  developer: ["developer", "manager"],
-  designer: ["designer", "manager"],
+type DashboardRequestRow = {
+  id: string;
+  adType: AdType;
+  status: RequestStatus;
+  description: string;
+  ownerEmail: string;
+  assigneeEmail: string;
+  updatedAt: Date;
 };
 
 export default async function DashboardPage() {
   const session = await getServerSession(authOptions);
-  if (!session?.user) {
+  if (!session?.user?.id || !session.user.role) {
     redirect("/login");
   }
 
   const userRole = session.user.role;
-  const allowedOwnerRoles = visibilityByRole[userRole];
-  const rows = moduleRows.filter((row) => allowedOwnerRoles.includes(row.ownerRole));
-  const inProgress = rows.filter((row) => row.status === "В роботі").length;
-  const planned = rows.filter((row) => row.status === "Планується").length;
+  const userId = session.user.id;
+  const userEmail = (session.user.email || "").toLowerCase();
+  await connectToDatabase();
+
+  const [cards, recentRequests] = await Promise.all([
+    getRoleCards(userRole, userId, userEmail),
+    getRecentRequests(userRole, userId),
+  ]);
 
   return (
     <Box sx={{ minHeight: "100dvh", bgcolor: "background.default" }}>
-      <AppHeader title="Analytics Dashboard" roleLabel={ROLE_LABELS[userRole]} userRole={userRole} />
+      <AppHeader title="Dashboard" roleLabel={ROLE_LABELS[userRole]} userRole={userRole} />
 
       <Container maxWidth={false} sx={{ py: 3, px: { xs: 2, md: 3 } }}>
         <Stack spacing={2.5}>
@@ -62,112 +70,194 @@ export default async function DashboardPage() {
               gap: 2,
             }}
           >
-            <Card>
-              <CardContent>
-                <Typography variant="body2" color="text.secondary">
-                  Активні модулі
-                </Typography>
-                <Typography variant="h5">{inProgress}</Typography>
-                <Typography variant="caption" color="primary.main">
-                  +12% за тиждень
-                </Typography>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent>
-                <Typography variant="body2" color="text.secondary">
-                  Заплановані модулі
-                </Typography>
-                <Typography variant="h5">{planned}</Typography>
-                <Typography variant="caption" color="text.secondary">
-                  Розподіл на спринт
-                </Typography>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent>
-                <Typography variant="body2" color="text.secondary">
-                  Видимі ролі
-                </Typography>
-                <Typography variant="h5">{allowedOwnerRoles.length}</Typography>
-                <Typography variant="caption" color="text.secondary">
-                  Поточний доступ
-                </Typography>
-              </CardContent>
-            </Card>
-            <Card sx={{ bgcolor: "primary.main", color: "#fff" }}>
-              <CardContent>
-                <Typography variant="body2" sx={{ opacity: 0.9 }}>
-                  AI Draft Health
-                </Typography>
-                <Typography variant="h5">87%</Typography>
-                <Typography variant="caption" sx={{ opacity: 0.9 }}>
-                  Чернетки брифів стабільні
-                </Typography>
-              </CardContent>
-            </Card>
+            {cards.map((card, index) => (
+              <Card key={index} sx={card.highlight ? { bgcolor: "primary.main", color: "#fff" } : undefined}>
+                <CardContent>
+                  <Typography variant="body2" color={card.highlight ? "inherit" : "text.secondary"} sx={card.highlight ? { opacity: 0.9 } : undefined}>
+                    {card.label}
+                  </Typography>
+                  <Typography variant="h5">{card.value}</Typography>
+                  <Typography variant="caption" color={card.highlight ? "inherit" : "text.secondary"} sx={card.highlight ? { opacity: 0.9 } : undefined}>
+                    {card.hint}
+                  </Typography>
+                </CardContent>
+              </Card>
+            ))}
           </Box>
 
-          <Box
-            sx={{
-              display: "grid",
-              gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 1fr) 320px" },
-              gap: 2,
-              alignItems: "stretch",
-            }}
-          >
-            <Paper sx={{ p: 2.5, minHeight: 560 }}>
-              <Stack spacing={2}>
-                <Box>
-                  <Typography variant="h6">Операційні модулі</Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    Реєстр модулів CRM та рекламних процесів.
-                  </Typography>
-                </Box>
-                <Divider />
-                <Box sx={{ height: 460 }}>
-                  <DashboardTable rows={rows} />
-                </Box>
+          <Paper sx={{ p: 2.5, minHeight: 560 }}>
+            <Stack spacing={2}>
+              <Box>
+                <Typography variant="h6">Останні заявки</Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Стан останніх запитів у роботі.
+                </Typography>
+              </Box>
+              <Divider />
+              <Stack spacing={1.25}>
+                {recentRequests.length > 0 ? (
+                  recentRequests.map((request) => (
+                    <Paper key={request.id} variant="outlined" sx={{ p: 1.5 }}>
+                      <Stack spacing={1}>
+                        <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center", gap: 1 }}>
+                          <Typography variant="subtitle2">
+                            {REQUEST_AD_TYPE_LABELS[request.adType]}
+                          </Typography>
+                          <Chip
+                            size="small"
+                            label={REQUEST_STATUS_LABELS[request.status]}
+                            color={getStatusColor(request.status)}
+                            variant={request.status === "ready" ? "filled" : "outlined"}
+                          />
+                        </Stack>
+                        <Typography variant="body2">
+                          {request.description || "Без опису"}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          Замовник: {request.ownerEmail} · Виконавець: {request.assigneeEmail || "Не призначено"} · Оновлено:{" "}
+                          {new Date(request.updatedAt).toLocaleString("uk-UA")}
+                        </Typography>
+                        <Stack direction="row" sx={{ justifyContent: "flex-end" }}>
+                          <Button href={`/requests/${request.id}`} size="small">
+                            Відкрити
+                          </Button>
+                        </Stack>
+                      </Stack>
+                    </Paper>
+                  ))
+                ) : (
+                  <Typography color="text.secondary">Заявок ще немає.</Typography>
+                )}
               </Stack>
-            </Paper>
-
-            <Paper sx={{ p: 2.5 }}>
-              <Stack spacing={2}>
-                <Typography variant="h6">Зведення</Typography>
-                <Divider />
-                <Box>
-                  <Typography variant="body2" color="text.secondary">
-                    Користувач
-                  </Typography>
-                  <Typography>{session.user.name}</Typography>
-                </Box>
-                <Box>
-                  <Typography variant="body2" color="text.secondary">
-                    Роль
-                  </Typography>
-                  <Typography>{ROLE_LABELS[userRole]}</Typography>
-                </Box>
-                <Box>
-                  <Typography variant="body2" color="text.secondary">
-                    AI-модуль
-                  </Typography>
-                  <Typography>
-                    Інтеграція ChatGPT для генерації чернеток брифів та ідей креативів.
-                  </Typography>
-                </Box>
-                <Box>
-                  <Typography variant="body2" color="text.secondary">
-                    Наступний крок
-                  </Typography>
-                  <Typography>
-                    Підключення KPI по кампаніях і потоків задач менеджер → дизайнер/розробник.
-                  </Typography>
-                </Box>
-              </Stack>
-            </Paper>
-          </Box>
+            </Stack>
+          </Paper>
         </Stack>
       </Container>
     </Box>
   );
+}
+
+async function getRecentRequests(userRole: UserRole, userId: string): Promise<DashboardRequestRow[]> {
+  const query = userRole === "client" ? { ownerUserId: userId } : {};
+  const rows = await AdRequest.find(query)
+    .sort({ updatedAt: -1 })
+    .limit(6)
+    .select({ adType: 1, status: 1, description: 1, ownerEmail: 1, assigneeEmail: 1, updatedAt: 1 })
+    .lean();
+
+  return rows.map((row) => ({
+    id: row._id.toString(),
+    adType: row.adType,
+    status: row.status,
+    description: String(row.description || ""),
+    ownerEmail: String(row.ownerEmail || ""),
+    assigneeEmail: String(row.assigneeEmail || ""),
+    updatedAt: new Date(row.updatedAt),
+  }));
+}
+
+async function getRoleCards(userRole: UserRole, userId: string, userEmail: string): Promise<StatCard[]> {
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const thirtyDaysAgo = new Date();
+  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+  if (userRole === "admin") {
+    const [activeClients, openRequests, scheduledPublications, clicksLast30d] = await Promise.all([
+      User.countDocuments({ role: "client", isActive: true }),
+      AdRequest.countDocuments({ status: { $ne: "ready" } }),
+      PublicationBooking.countDocuments({ status: "scheduled", endDate: { $gte: todayStart } }),
+      Click.countDocuments({ createdAt: { $gte: thirtyDaysAgo } }),
+    ]);
+    return [
+      { label: "Активні замовники", value: formatNumber(activeClients), hint: "Користувачі ролі client" },
+      { label: "Відкриті заявки", value: formatNumber(openRequests), hint: "Статус не «Готово»" },
+      { label: "Публікації в плані", value: formatNumber(scheduledPublications), hint: "Scheduled та майбутні" },
+      { label: "Кліки за 30 днів", value: formatNumber(clicksLast30d), hint: "Всі трекінгові переходи", highlight: true },
+    ];
+  }
+
+  if (userRole === "manager") {
+    const [openRequests, unassignedRequests, reviewRequests, activeClients] = await Promise.all([
+      AdRequest.countDocuments({ status: { $ne: "ready" } }),
+      AdRequest.countDocuments({
+        status: { $ne: "ready" },
+        $or: [{ assigneeUserId: { $exists: false } }, { assigneeUserId: null }],
+      }),
+      AdRequest.countDocuments({ status: { $in: ["design_review", "review"] } }),
+      User.countDocuments({ role: "client", isActive: true }),
+    ]);
+    return [
+      { label: "Відкриті заявки", value: formatNumber(openRequests), hint: "Поточний операційний пул" },
+      { label: "Без виконавця", value: formatNumber(unassignedRequests), hint: "Потребують призначення" },
+      { label: "На рев’ю", value: formatNumber(reviewRequests), hint: "Очікують перевірки" },
+      { label: "Активні замовники", value: formatNumber(activeClients), hint: "Клієнтська база", highlight: true },
+    ];
+  }
+
+  if (userRole === "developer") {
+    const [myOpen, developmentStage, reviewStage, readyDone] = await Promise.all([
+      AdRequest.countDocuments({ assigneeUserId: userId, status: { $ne: "ready" } }),
+      AdRequest.countDocuments({ assigneeUserId: userId, status: "ad_development" }),
+      AdRequest.countDocuments({ assigneeUserId: userId, status: "review" }),
+      AdRequest.countDocuments({ assigneeUserId: userId, status: "ready" }),
+    ]);
+    return [
+      { label: "Мої активні заявки", value: formatNumber(myOpen), hint: "Усі, крім «Готово»" },
+      { label: "Етап розробки", value: formatNumber(developmentStage), hint: "Статус «Розробка реклами»" },
+      { label: "На рев’ю", value: formatNumber(reviewStage), hint: "Очікують перевірки" },
+      { label: "Завершені", value: formatNumber(readyDone), hint: "Статус «Готово»", highlight: true },
+    ];
+  }
+
+  if (userRole === "designer") {
+    const [myOpen, designStage, designReview, readyDone] = await Promise.all([
+      AdRequest.countDocuments({ assigneeUserId: userId, status: { $ne: "ready" } }),
+      AdRequest.countDocuments({ assigneeUserId: userId, status: "design_in_progress" }),
+      AdRequest.countDocuments({ assigneeUserId: userId, status: "design_review" }),
+      AdRequest.countDocuments({ assigneeUserId: userId, status: "ready" }),
+    ]);
+    return [
+      { label: "Мої активні заявки", value: formatNumber(myOpen), hint: "Усі, крім «Готово»" },
+      { label: "Дизайн у роботі", value: formatNumber(designStage), hint: "Статус «Розробка дизайну»" },
+      { label: "Дизайн рев’ю", value: formatNumber(designReview), hint: "Очікують перевірки" },
+      { label: "Завершені", value: formatNumber(readyDone), hint: "Статус «Готово»", highlight: true },
+    ];
+  }
+
+  const [clientRecord, myOpenRequests, myActiveCampaigns, clicksLast30d] = await Promise.all([
+    User.findById(userId).select({ balance: 1 }).lean(),
+    AdRequest.countDocuments({ ownerUserId: userId, status: { $ne: "ready" } }),
+    Promise.all([
+      LandingSiteAd.countDocuments({ owner: userEmail, status: { $in: ["In Progress", "Published"] } }),
+      OutdoorScreenAd.countDocuments({ owner: userEmail, status: { $in: ["Booked", "Live"] } }),
+      SocialBannerAd.countDocuments({ owner: userEmail, status: { $in: ["Review", "Published"] } }),
+    ]),
+    Click.countDocuments({ ownerEmail: userEmail, createdAt: { $gte: thirtyDaysAgo } }),
+  ]);
+
+  const activeCampaigns = myActiveCampaigns[0] + myActiveCampaigns[1] + myActiveCampaigns[2];
+  return [
+    { label: "Баланс", value: `${formatNumber(Number(clientRecord?.balance || 0))} грн`, hint: "Доступно для бронювань", highlight: true },
+    { label: "Мої відкриті заявки", value: formatNumber(myOpenRequests), hint: "Статус не «Готово»" },
+    { label: "Активні кампанії", value: formatNumber(activeCampaigns), hint: "Лендінги, екрани, соц-банери" },
+    { label: "Кліки за 30 днів", value: formatNumber(clicksLast30d), hint: "Переходи по трекінг-посиланнях" },
+  ];
+}
+
+function getStatusColor(status: RequestStatus): "default" | "warning" | "info" | "success" {
+  if (status === "ready") {
+    return "success";
+  }
+  if (status === "design_review" || status === "review") {
+    return "warning";
+  }
+  if (status === "ad_development" || status === "design_in_progress") {
+    return "info";
+  }
+  return "default";
+}
+
+function formatNumber(value: number) {
+  return new Intl.NumberFormat("uk-UA", { maximumFractionDigits: 0 }).format(Number(value || 0));
 }
